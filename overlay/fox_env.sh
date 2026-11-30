@@ -20,8 +20,6 @@ export FOX_VANILLA_BUILD=1
 export OF_FORCE_PREBUILT_KERNEL=1
 export OF_DEFAULT_KEYMASTER_VERSION=3.0
 
-# 体积优先：去掉可选二进制（bash/tar/xz/lz4/zstd/date/sed），
-# 先确认镜像能不能过 bootloader。
-export FOX_DRASTIC_SIZE_REDUCTION=1
-
+# 只保留中文 + 英文，不要把全部语言和额外字体都打进去。
+# 语言文件在 build 前由 workflow 裁剪，这里不要再开 DRASTIC（会连主题资源一起裁掉）。
 true

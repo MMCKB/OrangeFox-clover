@@ -113,10 +113,13 @@ fi
 info "写入 OrangeFox 设备配置"
 cp -f "$KIT_DIR/overlay/fox_clover.mk"  "$DT/fox_clover.mk"
 cp -f "$KIT_DIR/overlay/fox_env.sh"     "$DT/fox_env.sh"
-# 体积优先：关闭额外语言和 NTFS，把整包压到 48MiB 以内
-sed -i -e 's/^TW_EXTRA_LANGUAGES := true/TW_EXTRA_LANGUAGES :=/' \
-       -e 's/^TW_INCLUDE_NTFS_3G := true/TW_INCLUDE_NTFS_3G :=/' \
+# 体积优先：关闭 NTFS；语言只留 en + zh_CN + zh_TW（保留中文字体）
+sed -i -e 's/^TW_INCLUDE_NTFS_3G := true/TW_INCLUDE_NTFS_3G :=/' \
        "$DT/BoardConfig.mk"
+LANGDIR="$SRC/bootable/recovery/gui/theme/common/languages"
+EXTRADIR="$SRC/bootable/recovery/gui/theme/extra-languages/languages"
+[ -d "$LANGDIR" ] && find "$LANGDIR" -maxdepth 1 -name '*.xml' ! -name 'en.xml' -delete
+[ -d "$EXTRADIR" ] && find "$EXTRADIR" -maxdepth 1 -name '*.xml' ! -name 'zh_CN.xml' ! -name 'zh_TW.xml' -delete
 
 python3 "$KIT_DIR/scripts/insert-inherit.py" "$DT/twrp_clover.mk"
 
