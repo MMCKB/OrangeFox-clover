@@ -133,7 +133,7 @@ fi
 # ---------------------------------------------------------------- build
 info "开始编译（JOBS=$JOBS）"
 cd "$SRC"
-set +u
+set +eu
 export FOX_BUILD_DEVICE=clover
 export ALLOW_MISSING_DEPENDENCIES=true
 export LC_ALL=C
@@ -143,7 +143,9 @@ source build/envsetup.sh
 # shellcheck disable=SC1091
 . device/xiaomi/clover/fox_env.sh
 lunch "twrp_clover-eng"
-set -u
+rc=$?
+set -e
+[ "$rc" -eq 0 ] || die "envsetup/lunch 失败（rc=$rc）"
 
 mka adbd recoveryimage -j"$JOBS" 2>&1 | tee "$LOG_DIR/build-$(date +%Y%m%d-%H%M).log"
 

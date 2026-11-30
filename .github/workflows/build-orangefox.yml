@@ -88,15 +88,29 @@ jobs:
       - name: Build
         run: |
           cd "$SRC"
-          set +u
+          set +eu
           export FOX_BUILD_DEVICE=clover
           export ALLOW_MISSING_DEPENDENCIES=true
           export LC_ALL=C
           export OF_FORCE_PREBUILT_KERNEL=1
-          source build/envsetup.sh
+          {
+            set -x
+            source build/envsetup.sh
+          } 2> /tmp/envsetup.trace
+          rc=$?
+          set +x
+          echo "envsetup rc=$rc"
+          if [ "$rc" -ne 0 ]; then
+            echo "---- envsetup trace tail ----"
+            tail -80 /tmp/envsetup.trace
+            exit "$rc"
+          fi
           . device/xiaomi/clover/fox_env.sh
           lunch twrp_clover-eng
-          set -u
+          rc=$?
+          echo "lunch rc=$rc"
+          set -e
+          [ "$rc" -eq 0 ] || exit "$rc"
           mka adbd recoveryimage -j"$(nproc)"
 
       - name: Upload artifact
