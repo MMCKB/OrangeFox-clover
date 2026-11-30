@@ -135,8 +135,8 @@ fi
 info "开始编译（JOBS=$JOBS）"
 cd "$SRC"
 set +u
-export ALLOW_MISSING_DEPENDENCIES=true
 export FOX_BUILD_DEVICE=clover
+export ALLOW_MISSING_DEPENDENCIES=true
 export LC_ALL=C
 export OF_FORCE_PREBUILT_KERNEL=1
 # shellcheck disable=SC1091

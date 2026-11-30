@@ -13,6 +13,7 @@ fox_get_target_device() {
         chkdev=$(set | grep BASH_ARGV | grep "$FDEVICE")
         [ -n "$chkdev" ] && FOX_BUILD_DEVICE="$FDEVICE"
     fi
+    return 0
 }
 
 if [ -z "$1" ] && [ -z "$FOX_BUILD_DEVICE" ]; then
@@ -60,3 +61,6 @@ else
         echo "I: This script requires bash. Not processing the $FDEVICE $(basename "$0")"
     fi
 fi
+
+# 被 envsetup.sh 自动 source 时，别让最后一个 test 的 1 触发调用方的 set -e
+return 0 2>/dev/null || true

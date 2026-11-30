@@ -90,11 +90,11 @@ jobs:
         run: |
           cd "$SRC"
           set +u
-          source build/envsetup.sh
-          export ALLOW_MISSING_DEPENDENCIES=true
           export FOX_BUILD_DEVICE=clover
+          export ALLOW_MISSING_DEPENDENCIES=true
           export LC_ALL=C
           export OF_FORCE_PREBUILT_KERNEL=1
+          source build/envsetup.sh
           . device/xiaomi/clover/vendorsetup.sh
           lunch twrp_clover-eng
           set -u
