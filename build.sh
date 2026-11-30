@@ -112,8 +112,7 @@ fi
 # ---------------------------------------------------------------- overlay
 info "写入 OrangeFox 设备配置"
 cp -f "$KIT_DIR/overlay/fox_clover.mk"  "$DT/fox_clover.mk"
-cp -f "$KIT_DIR/overlay/vendorsetup.sh" "$DT/vendorsetup.sh"
-chmod +x "$DT/vendorsetup.sh"
+cp -f "$KIT_DIR/overlay/fox_env.sh"     "$DT/fox_env.sh"
 
 python3 "$KIT_DIR/scripts/insert-inherit.py" "$DT/twrp_clover.mk"
 
@@ -142,7 +141,7 @@ export OF_FORCE_PREBUILT_KERNEL=1
 # shellcheck disable=SC1091
 source build/envsetup.sh
 # shellcheck disable=SC1091
-. device/xiaomi/clover/vendorsetup.sh
+. device/xiaomi/clover/fox_env.sh
 lunch "twrp_clover-eng"
 set -u
 

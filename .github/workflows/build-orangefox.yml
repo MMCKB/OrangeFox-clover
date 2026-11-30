@@ -71,8 +71,7 @@ jobs:
           git clone --depth=1 -b twrp-12.1-4.19-dynamic \
             https://github.com/pix106/android_device_xiaomi_clover \
             "$SRC/device/xiaomi/clover"
-          cp overlay/fox_clover.mk overlay/vendorsetup.sh "$SRC/device/xiaomi/clover/"
-          chmod +x "$SRC/device/xiaomi/clover/vendorsetup.sh"
+          cp overlay/fox_clover.mk overlay/fox_env.sh "$SRC/device/xiaomi/clover/"
           python3 scripts/insert-inherit.py "$SRC/device/xiaomi/clover/twrp_clover.mk"
 
       - name: Apply recovery patches
@@ -95,7 +94,7 @@ jobs:
           export LC_ALL=C
           export OF_FORCE_PREBUILT_KERNEL=1
           source build/envsetup.sh
-          . device/xiaomi/clover/vendorsetup.sh
+          . device/xiaomi/clover/fox_env.sh
           lunch twrp_clover-eng
           set -u
           mka adbd recoveryimage -j"$(nproc)"
