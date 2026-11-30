@@ -93,18 +93,10 @@ jobs:
           export ALLOW_MISSING_DEPENDENCIES=true
           export LC_ALL=C
           export OF_FORCE_PREBUILT_KERNEL=1
-          {
-            set -x
-            source build/envsetup.sh
-          } 2> /tmp/envsetup.trace
-          rc=$?
-          set +x
-          echo "envsetup rc=$rc"
-          if [ "$rc" -ne 0 ]; then
-            echo "---- envsetup trace tail ----"
-            tail -80 /tmp/envsetup.trace
-            exit "$rc"
-          fi
+          # TWRP/OrangeFox 的 envsetup 最后一行是个 test，返回 1 是正常的，
+          # 不能因为它的返回码退出（bash -e 下尤其注意）。
+          source build/envsetup.sh
+          echo "envsetup rc=$? (ignored)"
           . device/xiaomi/clover/fox_env.sh
           lunch twrp_clover-eng
           rc=$?
