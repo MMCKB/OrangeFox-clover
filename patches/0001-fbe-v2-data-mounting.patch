@@ -1,0 +1,220 @@
+From 6c3a365fc6abedf13659d48063a46dd1068ac6eb Mon Sep 17 00:00:00 2001
+From: Peter Meiser <peter.meiser@gmx.com>
+Date: Fri, 16 Oct 2026 13:59:28 +0200
+Subject: [PATCH] partition: fix FBE v2 /data mounting
+
+Mount() retried with no options at all as soon as the kernel rejected
+any single option, silently dropping "inlinecrypt". In addition, when
+the ROM's fstab has several lines for /data (e.g. f2fs and ext4), every
+line replaced the previous one, so the last line won and /data could be
+mounted with the options of the wrong filesystem.
+
+- Retry mounting in this order: full options, inlinecrypt only, options
+  without inlinecrypt, no options; log each failure
+- Add inlinecrypt for ext4/f2fs /data when the fileencryption policy
+  needs it (*_optimized, wrappedkey) and the fstab lacks it
+- When reading the ROM's fstab, only replace the /data and /metadata
+  entries from the recovery fstab; further lines for the same mount
+  point are stored as alternative per-filesystem mount flags
+
+Change-Id: I2df7fabc21ece4e371963f6e76fbf751978e42c7
+---
+ partition.cpp        | 77 +++++++++++++++++++++++++++++++++++++++++---
+ partitionmanager.cpp | 21 +++++++++---
+ partitions.hpp       |  2 ++
+ 3 files changed, 92 insertions(+), 8 deletions(-)
+
+diff --git a/partition.cpp b/partition.cpp
+index 184cb165eb..8be72fe0be 100755
+--- a/partition.cpp
++++ b/partition.cpp
+@@ -32,6 +32,8 @@
+ #include <libgen.h>
+ #include <zlib.h>
+ #include <sstream>
++#include <algorithm>
++#include <vector>
+ #include <android-base/properties.h>
+ #include <android-base/strings.h>
+ #include <libsnapshot/snapshot.h>
+@@ -253,6 +255,7 @@ TWPartition::TWPartition() {
+ 	Is_Encrypted = false;
+ 	Is_Decrypted = false;
+ 	Is_FBE = false;
++	Needs_Inline_Crypt = false;
+ 	Mount_To_Decrypt = false;
+ 	Decrypted_Block_Device = "";
+ 	Display_Name = "";
+@@ -958,6 +961,13 @@ void TWPartition::Apply_TW_Flag(const unsigned flag, const char* str, const bool
+ 			// fileencryption=ice:aes-256-heh
+ 			{
+ 				std::string FBE = str;
++				// *_optimized and wrapped-key policies are only usable through the inline crypto
++				// engine, so make sure /data is mounted with 'inlinecrypt' for them. Legacy
++				// 'fileencryption=ice' is left alone: the ROM mounts it without inlinecrypt.
++				if (FBE.find("inlinecrypt") != std::string::npos ||
++					FBE.find("emmc_optimized") != std::string::npos ||
++					FBE.find("wrappedkey") != std::string::npos)
++					Needs_Inline_Crypt = true;
+ 				size_t colon_loc = FBE.find(":");
+ 				if (colon_loc == std::string::npos) {
+ 					property_set("fbe.contents", FBE.c_str());
+@@ -994,7 +1004,8 @@ void TWPartition::Apply_TW_Flag(const unsigned flag, const char* str, const bool
+ 			}
+ 			break;
+ 		case TWFLAG_WRAPPEDKEY:
+-			// no more processing needed. leaving it here in case we want to do something in the future
++			// Hardware-wrapped keys can only be programmed into the inline crypto engine
++			Needs_Inline_Crypt = true;
+ 			break;
+ 		case TWFLAG_FLASHIMG:
+ 			Can_Flash_Img = val;
+@@ -1583,6 +1594,66 @@ bool TWPartition::Is_File_System_Writable(void) {
+ 	return (access(test_path.c_str(), W_OK) == 0);
+ }
+ 
++static bool Has_Mount_Option(const string& options, const string& opt) {
++	std::vector<string> parts = TWFunc::Split_String(options, ",");
++	return std::find(parts.begin(), parts.end(), opt) != parts.end();
++}
++
++static string Remove_Mount_Option(const string& options, const string& opt) {
++	string res;
++	for (const string& part : TWFunc::Split_String(options, ",")) {
++		if (part.empty() || part == opt)
++			continue;
++		if (!res.empty())
++			res += ",";
++		res += part;
++	}
++	return res;
++}
++
++int TWPartition::Mount_With_Fallback(const string& mount_fs, unsigned long flags) {
++	string options = Mount_Options;
++
++	// FBE on msm-4.19+ needs the inline crypto engine to be enabled at mount time.
++	// Older recovery fstabs (written for the 4.4 kernel, where ICE was driven by PFK and
++	// no mount option was needed) don't carry it, so add it for /data when the policy needs it.
++	if (Mount_Point == "/data" && Needs_Inline_Crypt && (mount_fs == "ext4" || mount_fs == "f2fs") &&
++		!Has_Mount_Option(options, "inlinecrypt")) {
++		options += options.empty() ? "inlinecrypt" : ",inlinecrypt";
++	}
++
++	// Build the list of option strings to try. The old code fell straight back to mounting with
++	// no options at all, which silently threw away 'inlinecrypt' whenever any other option was
++	// rejected by the kernel -> the FBE keys can't be used and decryption fails on 4.19.
++	std::vector<string> attempts;
++	attempts.push_back(options);
++	if (Has_Mount_Option(options, "inlinecrypt")) {
++		attempts.push_back("inlinecrypt");                             // keep ICE, drop the rest
++		attempts.push_back(Remove_Mount_Option(options, "inlinecrypt")); // kernel without blk-crypto (e.g. 4.4)
++	}
++	attempts.push_back("");
++
++	std::vector<string> tried;
++	for (const string& opts : attempts) {
++		if (std::find(tried.begin(), tried.end(), opts) != tried.end())
++			continue;
++		tried.push_back(opts);
++		if (mount(Actual_Block_Device.c_str(), Mount_Point.c_str(), mount_fs.c_str(), flags,
++				opts.empty() ? NULL : opts.c_str()) == 0) {
++			if (opts != options)
++				LOGINFO("Mounted '%s' with reduced options '%s' (requested '%s')\n", Mount_Point.c_str(), opts.c_str(), options.c_str());
++			else if (opts != Mount_Options)
++				LOGINFO("Mounted '%s' with options '%s'\n", Mount_Point.c_str(), opts.c_str());
++			if (Mount_Point == "/data" && Needs_Inline_Crypt && !Has_Mount_Option(opts, "inlinecrypt"))
++				LOGINFO("WARNING: '%s' mounted without 'inlinecrypt'; ICE-based FBE keys may be unusable on this kernel\n", Mount_Point.c_str());
++			return 0;
++		}
++		LOGINFO("mount '%s' on '%s' (%s) with options '%s' failed: %s\n", Actual_Block_Device.c_str(),
++			Mount_Point.c_str(), mount_fs.c_str(), opts.c_str(), strerror(errno));
++	}
++	return -1;
++}
++
+ bool TWPartition::Mount(bool Display_Error) {
+ 	int exfat_mounted = 0;
+ 	unsigned int flags = Mount_Flags;
+@@ -1688,9 +1759,7 @@ bool TWPartition::Mount(bool Display_Error) {
+ 	if (Current_File_System == "exfat" && TWFunc::Path_Exists("/sys/module/texfat"))
+ 		mount_fs = "texfat";
+ 
+-	if (!exfat_mounted &&
+-		mount(Actual_Block_Device.c_str(), Mount_Point.c_str(), mount_fs.c_str(), flags, Mount_Options.c_str()) != 0 &&
+-		mount(Actual_Block_Device.c_str(), Mount_Point.c_str(), mount_fs.c_str(), flags, NULL) != 0) {
++	if (!exfat_mounted && Mount_With_Fallback(mount_fs, flags) != 0) {
+ #ifdef TW_NO_EXFAT_FUSE
+ 		if (Current_File_System == "exfat") {
+ 			LOGINFO("Mounting exfat failed, trying vfat...\n");
+diff --git a/partitionmanager.cpp b/partitionmanager.cpp
+index 2766b4c07a..f16c46e921 100755
+--- a/partitionmanager.cpp
++++ b/partitionmanager.cpp
+@@ -330,6 +330,13 @@ int TWPartitionManager::Process_Fstab(string Fstab_Filename, bool Display_Error,
+ 	}
+ 	TWPartition *data = NULL;
+ 	TWPartition *meta = NULL;
++	// Set once /data or /metadata has been taken from the ROM's fstab. Only the
++	// entry from the recovery fstab must be replaced; further lines for the same
++	// mount point in the ROM's fstab (e.g. one for f2fs and one for ext4) have to
++	// reach Process_Fstab_Line() so they are stored as alternative per-filesystem
++	// mount flags instead of replacing each other.
++	bool data_from_rom = false;
++	bool meta_from_rom = false;
+ #ifndef TW_SKIP_ADDITIONAL_FSTAB
+ parse:
+ #endif
+@@ -349,13 +356,13 @@ int TWPartitionManager::Process_Fstab(string Fstab_Filename, bool Display_Error,
+ 
+ 		if (parse_userdata) {
+ 			if (strstr(fstab_line, "/metadata") && !strstr(fstab_line, "/data")) {
+-				if (meta) {
++				if (meta && !meta_from_rom) {
+ 					Partitions.erase(std::find(Partitions.begin(), Partitions.end(), meta));
+ 					delete meta;
+ 					meta = NULL;
+ 				}
+ 			} else if (strstr(fstab_line, "/data")) {
+-				if (data) {
++				if (data && !data_from_rom) {
+ 					Partitions.erase(std::find(Partitions.begin(), Partitions.end(), data));
+ 					delete data;
+ 					data = NULL;
+@@ -372,8 +379,14 @@ int TWPartitionManager::Process_Fstab(string Fstab_Filename, bool Display_Error,
+ 
+ 		TWPartition* partition = new TWPartition();
+ 		if (partition->Process_Fstab_Line(fstab_line, Display_Error, parse_userdata ? NULL : &twrp_flags)) {
+-			if (partition->Mount_Point == "/data") data = partition;
+-			if (partition->Mount_Point == "/metadata") meta = partition;
++			if (partition->Mount_Point == "/data") {
++				data = partition;
++				data_from_rom = parse_userdata;
++			}
++			if (partition->Mount_Point == "/metadata") {
++				meta = partition;
++				meta_from_rom = parse_userdata;
++			}
+ 			if (partition->Is_Super && !Prepare_Super_Volume(partition)) {
+ 				goto clear;
+ 			}
+diff --git a/partitions.hpp b/partitions.hpp
+index 843dfe5457..c04b182cbb 100755
+--- a/partitions.hpp
++++ b/partitions.hpp
+@@ -192,6 +192,7 @@ class TWPartition
+ 	void Apply_TW_Flag(const unsigned flag, const char* str, const bool val); // Apply custom twrp fstab flags
+ 	void Process_TW_Flags(char *flags, bool Display_Error, int fstab_ver);    // Process custom twrp fstab flags
+ 	void Process_FS_Flags(const char *str);                                   // Process standard fstab fs flags
++	int Mount_With_Fallback(const string& mount_fs, unsigned long flags);     // mount(2) with progressively reduced options, never silently dropping 'inlinecrypt' first
+ 	void Save_FS_Flags(const string& local_File_System, int local_Mount_Flags, const string& local_Mount_Options); // Saves fs flags to a vector in case there are multiple lines in a v2 fstab with different mount flags for different file systems
+ 	bool Is_File_System(string File_System);                                  // Checks to see if the file system given is considered a file system
+ 	bool Is_Image(string File_System);                                        // Checks to see if the file system given is considered an image
+@@ -262,6 +263,7 @@ class TWPartition
+ 	bool Is_Encrypted;                                                        // This partition is thought to be encrypted -- it wouldn't mount for some reason, only avialble with crypto support
+ 	bool Is_Decrypted;                                                        // This partition has successfully been decrypted
+ 	bool Is_FBE;                                                              // File Based Encryption is present
++	bool Needs_Inline_Crypt;                                                  // FBE policy uses the inline crypto engine; /data must be mounted with 'inlinecrypt'
+ 	bool Mount_To_Decrypt;                                                    // Mount this partition during decrypt (/vendor, /firmware, etc in case we need proprietary libs or firmware files)
+ 	string Display_Name;                                                      // Display name for the GUI
+ 	string Backup_Name;                                                       // Backup name -- used for backup filenames

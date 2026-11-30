@@ -1,0 +1,36 @@
+From c7414d6a3f2f869bc7fbd346228fbe7fe977ed00 Mon Sep 17 00:00:00 2001
+From: pix106 <sbordenave@gmail.com>
+Date: Sat, 17 Oct 2026 14:40:04 +0200
+Subject: [PATCH] recovery: bind-mount persist from vendor path
+
+Reuse the existing /mnt/vendor/persist mount for /persist to avoid
+mounting the same partition twice and prevent EBUSY errors.
+---
+ partition.cpp | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+diff --git a/partition.cpp b/partition.cpp
+index 8be72fe0be..0e6f3355ab 100755
+--- a/partition.cpp
++++ b/partition.cpp
+@@ -1658,6 +1658,20 @@ bool TWPartition::Mount(bool Display_Error) {
+ 	int exfat_mounted = 0;
+ 	unsigned int flags = Mount_Flags;
+ 
++	if (Mount_Point == "/persist") {
++		struct stat st, parent;
++		if (stat("/mnt/vendor/persist/.", &st) == 0 &&
++			stat("/mnt/vendor/.", &parent) == 0 &&
++			st.st_dev != parent.st_dev) {
++			if (mount("/mnt/vendor/persist", Mount_Point.c_str(), "", MS_BIND, NULL) == 0) {
++				LOGINFO("Bind-mounted '/mnt/vendor/persist' on '/persist'\n");
++				return true;
++			}
++			LOGINFO("Failed to bind-mount '/mnt/vendor/persist' on '/persist': %s\n", strerror(errno));
++			return false;
++		}
++	}
++
+ 	if (Is_Mounted()) {
+ 		return true;
+ 	} else if (!Can_Be_Mounted) {

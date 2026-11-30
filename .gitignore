@@ -1,0 +1,6 @@
+out/
+logs/
+*.img
+*.zip
+device_tree/*.tar.gz
+fox.img
