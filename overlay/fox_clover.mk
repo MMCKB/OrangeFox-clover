@@ -40,8 +40,8 @@ OF_DONT_KEEP_LOG_HISTORY := 1
 # 列表项超过 9 个再出滚动条
 OF_OPTIONS_LIST_NUM := 9
 
-# 编译全部分区工具（f2fs/ext4/exfat/ntfs 等）
-OF_ENABLE_ALL_PARTITION_TOOLS := 1
+# 体积优先：先不编全部分区工具（f2fs/ext4/exfat/ntfs），减小 ramdisk
+OF_ENABLE_ALL_PARTITION_TOOLS := 0
 
 # 老设备时钟问题，用 legacy 方式修正
 OF_USE_LEGACY_TIME_FIXUP := 1
