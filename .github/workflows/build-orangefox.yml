@@ -78,15 +78,8 @@ jobs:
       - name: Apply recovery patches
         run: |
           cd "$SRC/bootable/recovery"
-          git remote add pix106 https://github.com/pix106/android_bootable_recovery || true
-          git fetch --no-tags pix106 android-12.1
-          if ! git am -3 "$GITHUB_WORKSPACE/patches/0001-fbe-v2-data-mounting.patch" \
-                          "$GITHUB_WORKSPACE/patches/0002-persist-bind-mount.patch"; then
-            echo "git am 冲突，改用 patch(1) 带 fuzz 合入"
-            git am --abort || true
-            patch -p1 --forward --fuzz=3 < "$GITHUB_WORKSPACE/patches/0001-fbe-v2-data-mounting.patch"
-            patch -p1 --forward --fuzz=3 < "$GITHUB_WORKSPACE/patches/0002-persist-bind-mount.patch"
-          fi
+          patch -p1 --forward --fuzz=3 < "$GITHUB_WORKSPACE/patches/0001-fbe-v2-data-mounting.patch"
+          patch -p1 --forward --fuzz=3 < "$GITHUB_WORKSPACE/patches/0002-persist-bind-mount.patch"
 
       - name: Add swap
         uses: pierotofy/set-swap-space@master

@@ -120,35 +120,15 @@ python3 "$KIT_DIR/scripts/insert-inherit.py" "$DT/twrp_clover.mk"
 # ---------------------------------------------------------------- patches
 info "合入 pix106 的两个 recovery 补丁"
 cd "$SRC/bootable/recovery"
-git remote get-url pix106 >/dev/null 2>&1 || \
-    git remote add pix106 https://github.com/pix106/android_bootable_recovery
-git fetch --no-tags pix106 android-12.1 || die "拉取 pix106/android_bootable_recovery 失败"
-
-if git log --oneline -5 | grep -q "fix FBE v2"; then
-    info "补丁似乎已经合过了，跳过"
+if [ "${SKIP_PATCHES:-0}" = "1" ]; then
+    warn "SKIP_PATCHES=1，跳过补丁（可能解不开 /data）"
+elif grep -q "Mount_With_Fallback" partition.cpp 2>/dev/null; then
+    info "补丁已存在，跳过"
 else
-    if ! git am -3 "$KIT_DIR/patches/0001-fbe-v2-data-mounting.patch" \
-                    "$KIT_DIR/patches/0002-persist-bind-mount.patch" 2>&1 | tee "$LOG_DIR/patches.log"; then
-        cat >&2 <<EOF
-
-[需要手工解冲突]
-补丁在 OrangeFox 的 partition.cpp / partitionmanager.cpp 上冲突了。
-处理办法：
-  cd "$SRC/bootable/recovery"
-  git status                  # 看冲突文件
-  # 按 README "补丁可能冲突" 一节的四点手工合并
-  git add -A
-  git am --continue
-然后重新执行本脚本（会跳过已完成的同步）。
-
-如果暂时不想合补丁，可以：
-  git am --abort
-  export SKIP_PATCHES=1
-再跑一次，先出一个能启动但可能解不开 /data 的版本。
-EOF
-        [ "${SKIP_PATCHES:-0}" = "1" ] || exit 2
-        git am --abort || true
-    fi
+    patch -p1 --forward --fuzz=3 < "$KIT_DIR/patches/0001-fbe-v2-data-mounting.patch" \
+        || die "0001 FBE v2 补丁失败"
+    patch -p1 --forward --fuzz=3 < "$KIT_DIR/patches/0002-persist-bind-mount.patch" \
+        || die "0002 persist 补丁失败"
 fi
 
 # ---------------------------------------------------------------- build

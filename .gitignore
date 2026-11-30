@@ -4,3 +4,5 @@ logs/
 *.zip
 device_tree/*.tar.gz
 fox.img
+README.md
+GITHUB-ACTIONS.md

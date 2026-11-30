@@ -168,14 +168,14 @@ index 2766b4c07a..f16c46e921 100755
 @@ -349,13 +356,13 @@ int TWPartitionManager::Process_Fstab(string Fstab_Filename, bool Display_Error,
  
  		if (parse_userdata) {
- 			if (strstr(fstab_line, "/metadata") && !strstr(fstab_line, "/data")) {
+ 			if (TWFunc::HasDelimitedWord(fstab_line, "/metadata") && !strstr(fstab_line, "/data")) {
 -				if (meta) {
 +				if (meta && !meta_from_rom) {
  					Partitions.erase(std::find(Partitions.begin(), Partitions.end(), meta));
  					delete meta;
  					meta = NULL;
  				}
- 			} else if (strstr(fstab_line, "/data")) {
+ 			} else if (TWFunc::HasDelimitedWord(fstab_line, "/data")) {
 -				if (data) {
 +				if (data && !data_from_rom) {
  					Partitions.erase(std::find(Partitions.begin(), Partitions.end(), data));
