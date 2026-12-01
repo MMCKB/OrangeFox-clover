@@ -5,11 +5,11 @@
 # 这些是 OrangeFox 自己的设备参数，不要放 FOX_/OF_ 的环境变量（那些在 vendorsetup.sh）。
 #
 
-# 屏幕：1920x1200，无状态栏
+# 屏幕：1920x1200，状态栏给正常高度，避免时间和电量被顶边裁掉
 OF_SCREEN_H := 1920
-OF_STATUS_H := 0
-OF_STATUS_INDENT_LEFT := 0
-OF_STATUS_INDENT_RIGHT := 0
+OF_STATUS_H := 48
+OF_STATUS_INDENT_LEFT := 16
+OF_STATUS_INDENT_RIGHT := 16
 OF_HIDE_NOTCH := 0
 OF_CLOCK_POS := 1
 

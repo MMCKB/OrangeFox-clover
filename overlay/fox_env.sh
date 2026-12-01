@@ -16,6 +16,9 @@ export FOX_RECOVERY_VENDOR_PARTITION=/dev/block/mapper/vendor
 export FOX_USE_DATA_RECOVERY_FOR_SETTINGS=1
 export FOX_VANILLA_BUILD=1
 
+# 去掉内置 Magisk 安装包，并禁用 Fox Addons 里的 Magisk 菜单
+export FOX_DELETE_MAGISK_ADDON=1
+
 # 设备树里的 prebuilt/Image.gz-dtb（SouthWest-NG 4.19）
 export OF_FORCE_PREBUILT_KERNEL=1
 export OF_DEFAULT_KEYMASTER_VERSION=3.0
