@@ -6,6 +6,8 @@
 #
 
 # 屏幕：1920x1200，状态栏给正常高度，避免时间和电量被顶边裁掉
+OF_MAINTAINER := MMCKB
+
 OF_SCREEN_H := 1920
 OF_STATUS_H := 48
 OF_STATUS_INDENT_LEFT := 16
@@ -41,7 +43,7 @@ OF_DONT_KEEP_LOG_HISTORY := 1
 OF_OPTIONS_LIST_NUM := 9
 
 # 体积优先：先不编全部分区工具（f2fs/ext4/exfat/ntfs），减小 ramdisk
-OF_ENABLE_ALL_PARTITION_TOOLS := 0
+OF_ENABLE_ALL_PARTITION_TOOLS := 1
 
 # 老设备时钟问题，用 legacy 方式修正
 OF_USE_LEGACY_TIME_FIXUP := 1
